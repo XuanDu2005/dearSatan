@@ -7,7 +7,7 @@ import { SnowfallOverlay } from '../components/common/SnowfallOverlay';
 import { SealedEnvelopeStage } from '../components/letter/SealedEnvelopeStage';
 import { OpenedLetterCard } from '../components/letter/OpenedLetterCard';
 import { TreeDecorateStage } from '../components/letter/TreeDecorateStage';
-import { getLetterById } from '../services/letterStorage';
+import { getLetterBySlug } from '../services/letterStorage';
 import { LETTER_TEMPLATES } from '../services/templates';
 import { christmasAudio } from '../services/christmasAudio';
 import type { LetterData, TemplateId } from '../types/letter';
@@ -15,11 +15,12 @@ import type { LetterData, TemplateId } from '../types/letter';
 type ExperienceStage = 'sealed' | 'letter' | 'tree';
 
 export function LetterExperience() {
-  const { id } = useParams<{ id: string }>();
+  const { slug } = useParams<{ slug: string }>();
   const [searchParams] = useSearchParams();
   const templateParam = searchParams.get('template') as TemplateId | null;
 
   const [letter, setLetter] = useState<LetterData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [stage, setStage] = useState<ExperienceStage>('sealed');
   const [isMuted, setIsMuted] = useState(false);
@@ -27,11 +28,12 @@ export function LetterExperience() {
   useEffect(() => {
     let active = true;
     setIsLoading(true);
+    setLoadError(null);
     setStage('sealed');
     christmasAudio.stop();
 
     async function load() {
-      if (!id) {
+      if (!slug) {
         if (active) {
           setLetter(null);
           setIsLoading(false);
@@ -39,10 +41,20 @@ export function LetterExperience() {
         return;
       }
 
-      const found = await getLetterById(id, templateParam, { trackView: true });
-      if (active) {
-        setLetter(found);
-        setIsLoading(false);
+      try {
+        const found = await getLetterBySlug(slug, templateParam, {
+          trackView: true,
+        });
+        if (active) setLetter(found);
+      } catch (error) {
+        if (active) {
+          setLetter(null);
+          setLoadError(
+            error instanceof Error ? error.message : 'Không thể tải lá thư.',
+          );
+        }
+      } finally {
+        if (active) setIsLoading(false);
       }
     }
 
@@ -52,7 +64,7 @@ export function LetterExperience() {
       active = false;
       christmasAudio.stop();
     };
-  }, [id, templateParam]);
+  }, [slug, templateParam]);
 
   if (isLoading) {
     return (
@@ -63,6 +75,35 @@ export function LetterExperience() {
           <p className="mt-3 font-serif text-xl italic text-cream/80">
             Đang chuyển bưu thiếp Giáng sinh...
           </p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!letter && loadError) {
+    return (
+      <div className="flex min-h-screen flex-col bg-forest text-cream">
+        <Navbar />
+        <main className="flex flex-1 items-center justify-center px-5 pt-28 pb-20 text-center">
+          <div className="max-w-md rounded-lg border border-cream/15 bg-forest-dark/80 p-8 shadow-xl">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold">
+              ✦ Lỗi Kết Nối
+            </p>
+            <h1 className="mt-3 font-serif text-3xl font-medium text-cream">
+              Không thể tải lá thư
+            </h1>
+            <p role="alert" className="mt-3 text-sm leading-relaxed text-cream/70">
+              {loadError}
+            </p>
+            <Link
+              to="/"
+              className="mt-6 inline-flex min-h-[42px] items-center justify-center rounded border border-cream/25 px-5 py-2 text-xs font-medium text-cream hover:border-gold hover:text-gold"
+            >
+              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              Quay lại Trang chủ
+            </Link>
+          </div>
         </main>
         <Footer />
       </div>

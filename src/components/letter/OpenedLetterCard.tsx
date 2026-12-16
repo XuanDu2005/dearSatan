@@ -46,6 +46,7 @@ export function OpenedLetterCard({
   const [replyText, setReplyText] = useState(letter.replyNote ?? '');
   const [isSavingReply, setIsSavingReply] = useState(false);
   const [replySaved, setReplySaved] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [activePhoto, setActivePhoto] = useState<PolaroidPhoto | null>(null);
 
   const photos = normalizePolaroids(letter);
@@ -61,12 +62,17 @@ export function OpenedLetterCard({
 
   const handleReaction = async (reaction: string) => {
     setIsSavingReply(true);
+    setReplyError(null);
     try {
-      const updated = await saveRecipientReply(letter.id, { reaction });
+      const updated = await saveRecipientReply(letter, { reaction });
       if (updated) {
         onLetterUpdated(updated);
         setReplySaved(true);
       }
+    } catch (error) {
+      setReplyError(
+        error instanceof Error ? error.message : 'Không thể lưu phản hồi.',
+      );
     } finally {
       setIsSavingReply(false);
     }
@@ -76,14 +82,19 @@ export function OpenedLetterCard({
     e.preventDefault();
     if (!replyText.trim() || isSavingReply) return;
     setIsSavingReply(true);
+    setReplyError(null);
     try {
-      const updated = await saveRecipientReply(letter.id, {
+      const updated = await saveRecipientReply(letter, {
         replyNote: replyText.trim(),
       });
       if (updated) {
         onLetterUpdated(updated);
         setReplySaved(true);
       }
+    } catch (error) {
+      setReplyError(
+        error instanceof Error ? error.message : 'Không thể lưu phản hồi.',
+      );
     } finally {
       setIsSavingReply(false);
     }
@@ -336,6 +347,12 @@ export function OpenedLetterCard({
               Gửi Hồi Âm
             </button>
           </form>
+
+          {replyError && (
+            <p role="alert" className="mt-2.5 text-xs text-red-200">
+              {replyError}
+            </p>
+          )}
 
           {(replySaved || letter.replyNote) && (
             <p className="mt-2.5 text-xs text-gold">

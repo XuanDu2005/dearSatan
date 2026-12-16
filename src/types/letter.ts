@@ -52,6 +52,8 @@ export interface CountdownTime {
 
 export interface LetterData {
   id: string;
+  slug: string;
+  title: string;
   templateId: TemplateId;
   sealColor: SealColor;
   stampEmblem: StampEmblem;
@@ -74,7 +76,14 @@ export interface LetterData {
 
 export type CreateLetterDraft = Omit<
   LetterData,
-  'id' | 'createdAt' | 'reaction' | 'replyNote' | 'viewCount' | 'storageMode'
+  | 'id'
+  | 'slug'
+  | 'title'
+  | 'createdAt'
+  | 'reaction'
+  | 'replyNote'
+  | 'viewCount'
+  | 'storageMode'
 >;
 
 export interface InspirationPrompt {

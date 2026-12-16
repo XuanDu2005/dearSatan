@@ -10,7 +10,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/create" element={<CreateLetter />} />
-        <Route path="/letter/:id" element={<LetterExperience />} />
+        <Route path="/letter/:slug" element={<LetterExperience />} />
         <Route path="/success" element={<Success />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -8,20 +8,21 @@ import type {
   TemplateId,
 } from '../types/letter';
 import { LETTER_TEMPLATES } from './templates';
-import { isSupabaseConfigured, supabase } from './supabaseClient';
-
-const STORAGE_KEY = 'dear_santa_letters_v1';
+import { supabase } from './supabaseClient';
 
 interface SupabaseLetterRow {
   id: string;
-  template_id: string;
+  slug: string;
+  title: string;
+  template: string;
   seal_color: string;
   stamp_emblem: string;
-  recipient_name: string;
+  receiver_name: string;
   salutation: string;
   message: string;
   sender_name: string;
   sign_off: string;
+  image_url: string | null;
   polaroid_url: string | null;
   polaroid_caption: string | null;
   polaroid_photos?: PolaroidPhoto[] | null;
@@ -31,6 +32,11 @@ interface SupabaseLetterRow {
   reply_note: string | null;
   view_count: number;
   created_at: string;
+}
+
+interface SupabaseResponseRow {
+  reaction: string | null;
+  reply_note: string | null;
 }
 
 const SAMPLE_POLAROID_1 = `data:image/svg+xml;utf8,${encodeURIComponent(`
@@ -113,6 +119,8 @@ export function getSampleLetter(templateOverride?: TemplateId | null): LetterDat
 
   return {
     id: 'sample',
+    slug: 'sample',
+    title: `Lá thư Giáng sinh gửi Minh Anh`,
     templateId: template.id,
     sealColor: 'burgundy',
     stampEmblem: 'tree',
@@ -132,34 +140,6 @@ export function getSampleLetter(templateOverride?: TemplateId | null): LetterDat
   };
 }
 
-function readAllLocalLetters(): Record<string, LetterData> {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, LetterData>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeAllLocalLetters(letters: Record<string, LetterData>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(letters));
-  } catch {
-    // Ignore quota errors in local cache
-  }
-}
-
-function generateShortId(): string {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-  let result = '';
-  for (let i = 0; i < 7; i += 1) {
-    result += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return result;
-}
-
 function mapRowToLetter(row: SupabaseLetterRow): LetterData {
   const photos = normalizePolaroids({
     polaroidPhotos: row.polaroid_photos,
@@ -169,16 +149,18 @@ function mapRowToLetter(row: SupabaseLetterRow): LetterData {
 
   return {
     id: row.id,
-    templateId: row.template_id as TemplateId,
+    slug: row.slug,
+    title: row.title,
+    templateId: row.template as TemplateId,
     sealColor: row.seal_color as SealColor,
     stampEmblem: row.stamp_emblem as StampEmblem,
-    recipientName: row.recipient_name,
+    recipientName: row.receiver_name,
     salutation: row.salutation,
     message: row.message,
     senderName: row.sender_name,
     signOff: row.sign_off,
     polaroidPhotos: photos,
-    polaroidImage: photos[0]?.url,
+    polaroidImage: row.image_url ?? photos[0]?.url,
     polaroidCaption: photos[0]?.caption,
     musicTrack: row.music_track as MusicTrackId,
     snowfallEnabled: row.snowfall_enabled,
@@ -230,184 +212,174 @@ async function uploadPolaroidToSupabase(
 }
 
 export async function saveLetter(draft: CreateLetterDraft): Promise<LetterData> {
-  const allLocal = readAllLocalLetters();
-  let id = generateShortId();
-  while (allLocal[id] || id === 'sample') {
-    id = generateShortId();
+  if (!supabase) {
+    throw new Error(
+      'Không thể lưu thư vì ứng dụng chưa được kết nối Supabase. Vui lòng thử lại sau.',
+    );
   }
 
+  const id = crypto.randomUUID();
+  const slug = crypto.randomUUID().replace(/-/g, '').slice(0, 24);
   const inputPhotos = normalizePolaroids({
     polaroidPhotos: draft.polaroidPhotos,
     polaroidImage: draft.polaroidImage,
     polaroidCaption: draft.polaroidCaption,
   });
 
-  if (isSupabaseConfigured() && supabase) {
-    const uploadedPhotos: PolaroidPhoto[] = [];
+  const uploadedPhotos: PolaroidPhoto[] = [];
 
-    for (let i = 0; i < inputPhotos.length; i += 1) {
-      const photo = inputPhotos[i];
-      const url = photo.url.startsWith('data:')
-        ? await uploadPolaroidToSupabase(id, i, photo.url)
-        : photo.url;
+  for (let i = 0; i < inputPhotos.length; i += 1) {
+    const photo = inputPhotos[i];
+    const url = photo.url.startsWith('data:')
+      ? await uploadPolaroidToSupabase(id, i, photo.url)
+      : photo.url;
 
-      uploadedPhotos.push({
-        id: photo.id,
-        url,
-        caption: photo.caption?.trim() || undefined,
-      });
-    }
-
-    const { data, error } = await supabase
-      .from('letters')
-      .insert({
-        id,
-        template_id: draft.templateId,
-        seal_color: draft.sealColor,
-        stamp_emblem: draft.stampEmblem,
-        recipient_name: draft.recipientName,
-        salutation: draft.salutation,
-        message: draft.message,
-        sender_name: draft.senderName,
-        sign_off: draft.signOff,
-        polaroid_url: uploadedPhotos[0]?.url ?? null,
-        polaroid_caption: uploadedPhotos[0]?.caption ?? null,
-        polaroid_photos: uploadedPhotos,
-        music_track: draft.musicTrack,
-        snowfall_enabled: draft.snowfallEnabled,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      throw new Error(
-        error?.message || 'Unable to save letter to Supabase.',
-      );
-    }
-
-    const cloudRecord = mapRowToLetter(data as SupabaseLetterRow);
-    allLocal[id] = cloudRecord;
-    writeAllLocalLetters(allLocal);
-    return cloudRecord;
+    uploadedPhotos.push({
+      id: photo.id,
+      url,
+      caption: photo.caption?.trim() || undefined,
+    });
   }
 
-  const cleanedPhotos = inputPhotos.map((p) => ({
-    ...p,
-    caption: p.caption?.trim() || undefined,
-  }));
+  const { data, error } = await supabase
+    .from('letters')
+    .insert({
+      id,
+      slug,
+      title: `Lá thư Giáng sinh gửi ${draft.recipientName}`,
+      template: draft.templateId,
+      seal_color: draft.sealColor,
+      stamp_emblem: draft.stampEmblem,
+      receiver_name: draft.recipientName,
+      salutation: draft.salutation,
+      message: draft.message,
+      sender_name: draft.senderName,
+      sign_off: draft.signOff,
+      image_url: uploadedPhotos[0]?.url ?? null,
+      polaroid_url: uploadedPhotos[0]?.url ?? null,
+      polaroid_caption: uploadedPhotos[0]?.caption ?? null,
+      polaroid_photos: uploadedPhotos,
+      music_track: draft.musicTrack,
+      snowfall_enabled: draft.snowfallEnabled,
+      is_shared: true,
+    })
+    .select()
+    .single();
 
-  const localRecord: LetterData = {
-    ...draft,
-    polaroidPhotos: cleanedPhotos,
-    polaroidImage: cleanedPhotos[0]?.url,
-    polaroidCaption: cleanedPhotos[0]?.caption,
-    id,
-    createdAt: new Date().toISOString(),
-    viewCount: 0,
-    storageMode: 'local',
-  };
+  if (error || !data) {
+    throw new Error(
+      error?.message || 'Không thể lưu thư vào cơ sở dữ liệu.',
+    );
+  }
 
-  allLocal[id] = localRecord;
-  writeAllLocalLetters(allLocal);
-  return localRecord;
+  return mapRowToLetter(data as SupabaseLetterRow);
 }
 
-export async function getLetterById(
-  id: string,
+export async function getLetterBySlug(
+  slug: string,
   templateOverride?: TemplateId | null,
   options?: { trackView?: boolean },
 ): Promise<LetterData | null> {
-  if (id === 'sample') {
+  if (slug === 'sample') {
     return getSampleLetter(templateOverride);
   }
 
-  if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase
-      .from('letters')
-      .select('*')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (!error && data) {
-      const letter = mapRowToLetter(data as SupabaseLetterRow);
-
-      if (options?.trackView) {
-        const { data: incrementedCount } = await supabase.rpc(
-          'increment_letter_view',
-          { letter_id: id },
-        );
-        if (typeof incrementedCount === 'number') {
-          letter.viewCount = incrementedCount;
-        }
-      }
-
-      return letter;
-    }
+  if (!supabase) {
+    throw new Error(
+      'Không thể tải thư vì ứng dụng chưa được kết nối Supabase.',
+    );
   }
 
-  const allLocal = readAllLocalLetters();
-  const local = allLocal[id];
-  if (!local) return null;
+  const { data, error } = await supabase
+    .from('letters')
+    .select('*')
+    .eq('slug', slug)
+    .maybeSingle();
 
-  const photos = normalizePolaroids(local);
-  const normalizedLocal: LetterData = {
-    ...local,
-    polaroidPhotos: photos,
-    polaroidImage: photos[0]?.url,
-    polaroidCaption: photos[0]?.caption,
-    storageMode: local.storageMode ?? 'local',
-  };
+  if (error) {
+    throw new Error(`Không thể tải thư: ${error.message}`);
+  }
+  if (!data) return null;
 
+  const letter = mapRowToLetter(data as SupabaseLetterRow);
   if (options?.trackView) {
-    normalizedLocal.viewCount = (normalizedLocal.viewCount ?? 0) + 1;
-    allLocal[id] = normalizedLocal;
-    writeAllLocalLetters(allLocal);
+    const { data: viewCount, error: viewError } = await supabase.rpc(
+      'increment_letter_view',
+      { p_letter_id: letter.id },
+    );
+    if (viewError) {
+      throw new Error(`Không thể ghi nhận lượt mở thư: ${viewError.message}`);
+    }
+    if (typeof viewCount === 'number') letter.viewCount = viewCount;
   }
 
-  return normalizedLocal;
+  const [{ data: reaction, error: reactionError }, { data: reply, error: replyError }] =
+    await Promise.all([
+      supabase
+        .from('letter_responses')
+        .select('reaction')
+        .eq('letter_id', letter.id)
+        .not('reaction', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('letter_responses')
+        .select('reply_note')
+        .eq('letter_id', letter.id)
+        .not('reply_note', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+  if (reactionError || replyError) {
+    throw new Error(
+      `Không thể tải phản hồi của thư: ${reactionError?.message ?? replyError?.message}`,
+    );
+  }
+
+  letter.reaction = (reaction as SupabaseResponseRow | null)?.reaction ?? undefined;
+  letter.replyNote = (reply as SupabaseResponseRow | null)?.reply_note ?? undefined;
+  return letter;
 }
 
 export async function saveRecipientReply(
-  id: string,
+  letter: LetterData,
   payload: { reaction?: string; replyNote?: string },
 ): Promise<LetterData | null> {
-  if (id === 'sample') {
+  if (letter.slug === 'sample') {
     return {
-      ...getSampleLetter(),
+      ...letter,
       reaction: payload.reaction,
       replyNote: payload.replyNote,
     };
   }
 
-  if (isSupabaseConfigured() && supabase) {
-    const { data, error } = await supabase.rpc('submit_letter_reply', {
-      letter_id: id,
-      new_reaction: payload.reaction ?? null,
-      new_reply: payload.replyNote ?? null,
-    });
-
-    if (!error && data) {
-      return mapRowToLetter(data as SupabaseLetterRow);
-    }
+  if (!supabase) {
+    throw new Error('Không thể lưu phản hồi vì chưa kết nối Supabase.');
   }
 
-  const allLocal = readAllLocalLetters();
-  const existing = allLocal[id];
-  if (!existing) return null;
+  const { error } = await supabase.from('letter_responses').insert({
+    letter_id: letter.id,
+    reaction: payload.reaction ?? null,
+    reply_note: payload.replyNote ?? null,
+  });
 
-  const updated: LetterData = {
-    ...existing,
-    reaction: payload.reaction ?? existing.reaction,
-    replyNote: payload.replyNote ?? existing.replyNote,
+  if (error) {
+    throw new Error(`Không thể lưu phản hồi: ${error.message}`);
+  }
+
+  return {
+    ...letter,
+    reaction: payload.reaction ?? letter.reaction,
+    replyNote: payload.replyNote ?? letter.replyNote,
   };
-  allLocal[id] = updated;
-  writeAllLocalLetters(allLocal);
-  return updated;
 }
 
 /**
  * Compresses an uploaded photo into a lightweight JPEG data URL before saving
- * to Supabase Storage or localStorage.
+ * to Supabase Storage.
  */
 export function compressImageToDataUrl(
   file: File,

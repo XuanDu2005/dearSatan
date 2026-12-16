@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Cloud, Feather, HardDrive, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Cloud, Feather, Loader2 } from 'lucide-react';
 import { Navbar } from '../components/layout/Navbar';
 import { Footer } from '../components/layout/Footer';
 import { SnowfallOverlay } from '../components/common/SnowfallOverlay';
@@ -75,6 +75,15 @@ export function CreateLetter() {
   const handleCreateAndSeal = async () => {
     if (isSubmitting) return;
     setValidationError(null);
+    if (
+      !draft.recipientName.trim() ||
+      !draft.message.trim() ||
+      !draft.senderName.trim()
+    ) {
+      setValidationError('Vui lòng nhập tên người nhận, nội dung và tên người gửi.');
+      setStep(2);
+      return;
+    }
     setIsSubmitting(true);
     christmasAudio.stop();
 
@@ -94,7 +103,7 @@ export function CreateLetter() {
 
     try {
       const saved = await saveLetter(cleanedDraft);
-      navigate(`/success?id=${saved.id}`);
+      navigate(`/success?slug=${encodeURIComponent(saved.slug)}`);
     } catch (error) {
       const msg =
         error instanceof Error
@@ -126,7 +135,7 @@ export function CreateLetter() {
                 title={
                   cloudEnabled
                     ? 'Đã kết nối Supabase Cloud'
-                    : 'Chế độ lưu trình duyệt — thêm .env để chia sẻ link qua nhiều thiết bị'
+                      : 'Chưa cấu hình Supabase — cần kết nối Cloud để tạo và chia sẻ thư'
                 }
               >
                 {cloudEnabled ? (
@@ -136,8 +145,8 @@ export function CreateLetter() {
                   </>
                 ) : (
                   <>
-                    <HardDrive className="h-3 w-3 text-burgundy" aria-hidden="true" />
-                    Chế Độ Nội Bộ
+                    <AlertCircle className="h-3 w-3 text-burgundy" aria-hidden="true" />
+                    Cloud Chưa Kết Nối
                   </>
                 )}
               </span>
