@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest: #122E26;
+  --color-forest-light: #1A3F34;
+  --color-forest-dark: #0C211B;
+  --color-cream: #FAF3EA;
+  --color-cream-soft: #FFFDF9;
+  --color-cream-warm: #EFE2D2;
+  --color-cream-muted: #E5D5C0;
+  --color-burgundy: #702D3C;
+  --color-burgundy-dark: #5B2330;
+  --color-burgundy-light: #86384A;
+  --color-gold: #D8B978;
+  --color-gold-light: #E4CA92;
+  --color-gold-dark: #B59555;
+  --color-winter-blue: #34505A;
+  --color-winter-blue-light: #476874;
+  --color-winter-blue-dark: #263C44;
+
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  --shadow-card: 0 8px 24px -8px rgba(16, 45, 37, 0.08), 0 1px 3px rgba(16, 45, 37, 0.04);
+  --shadow-card-hover: 0 16px 36px -10px rgba(16, 45, 37, 0.14), 0 4px 10px -2px rgba(16, 45, 37, 0.06);
+}
+
+:root {
+  --bg-forest: #102D25;
+  --bg-cream: #F6EBDD;
+  --bg-burgundy: #702D3C;
+  --accent-gold: #D8B978;
+  --accent-winter-blue: #34505A;
+
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  background-color: var(--color-cream);
+  color: var(--color-forest);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  overflow-x: hidden;
+  background-color: var(--color-cream);
+  color: var(--color-forest);
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-serif-display {
+  font-family: var(--font-serif);
+}
+
+/* Subtle diagonal stripe pattern for A Very Merry Letter card */
+.burgundy-stripes {
+  background-color: #6B2635;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.04) 0px,
+    rgba(255, 255, 255, 0.04) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
